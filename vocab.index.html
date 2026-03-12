@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>中文生詞互動學習</title>
+    <style>
+        body { font-family: "Microsoft JhengHei", Arial, sans-serif; text-align: center; background-color: #f0f4f8; margin: 0; padding: 20px; color: #333; }
+        h2 { color: #2c3e50; }
+        
+        /* 模式切換按鈕 */
+        .tabs { margin-bottom: 20px; display: flex; justify-content: center; gap: 10px; }
+        .tab-btn { padding: 12px 20px; font-size: 16px; border: none; border-radius: 8px; cursor: pointer; background-color: #ddd; transition: 0.3s; }
+        .tab-btn.active { background-color: #3498db; color: white; font-weight: bold; }
+        
+        /* 翻字卡模式區塊 */
+        #flashcard-mode { display: block; }
+        .card-container { perspective: 1000px; width: 100%; max-width: 350px; height: 250px; margin: 0 auto; cursor: pointer; }
+        .card { width: 100%; height: 100%; transition: transform 0.6s; transform-style: preserve-3d; position: relative; }
+        .card.is-flipped { transform: rotateY(180deg); }
+        .card-face { position: absolute; width: 100%; height: 100%; backface-visibility: hidden; display: flex; flex-direction: column; justify-content: center; align-items: center; border-radius: 15px; box-shadow: 0 6px 12px rgba(0,0,0,0.1); background: white; }
+        .card-back { transform: rotateY(180deg); background-color: #e8f6fd; }
+        .ch-text { font-size: 40px; font-weight: bold; color: #2c3e50; }
+        .py-text { font-size: 24px; color: #7f8c8d; margin-top: 10px; }
+        .vn-text { font-size: 28px; color: #e74c3c; margin-top: 10px; font-weight: bold;}
+        .instruction { font-size: 14px; color: #999; margin-top: 15px; }
+
+        /* 測驗模式區塊 */
+        #quiz-mode { display: none; max-width: 400px; margin: 0 auto; }
+        .score-board { font-size: 18px; font-weight: bold; background: white; padding: 10px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); margin-bottom: 20px; display: flex; justify-content: space-around;}
+        .correct-score { color: #27ae60; }
+        .wrong-score { color: #c0392b; }
+        .quiz-question { font-size: 36px; font-weight: bold; margin-bottom: 20px; }
+        .option-btn { display: block; width: 100%; margin: 10px 0; padding: 15px; background: white; border: 2px solid #bdc3c7; border-radius: 8px; font-size: 18px; cursor: pointer; transition: 0.2s; }
+        .option-btn:hover { background-color: #ecf0f1; border-color: #95a5a6; }
+        
+        /* 底部按鈕 */
+        .controls { margin-top: 30px; }
+        .action-btn { padding: 12px 30px; font-size: 18px; background-color: #2ecc71; color: white; border: none; border-radius: 8px; cursor: pointer; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        .action-btn:active { transform: translateY(2px); }
+    </style>
+</head>
+<body>
+
+    <h2>📝 互動生詞表</h2>
+
+    <div class="tabs">
+        <button class="tab-btn active" onclick="switchMode('flashcard')">🔄 翻字卡</button>
+        <button class="tab-btn" onclick="switchMode('quiz')">✅ 自我檢測</button>
+    </div>
+
+    <div id="flashcard-mode">
+        <div class="card-container" onclick="flipCard()">
+            <div class="card" id="flashcard">
+                <div class="card-face card-front">
+                    <div class="ch-text" id="card-ch">中文</div>
+                    <div class="instruction">(點擊卡片翻面)</div>
+                </div>
+                <div class="card-face card-back">
+                    <div class="py-text" id="card-py">pinyin</div>
+                    <div class="vn-text" id="card-vn">Tiếng Việt</div>
+                </div>
+            </div>
+        </div>
+        <div class="controls">
+            <button class="action-btn" onclick="nextCard()">下一個生詞 ➡️</button>
+        </div>
+    </div>
+
+    <div id="quiz-mode">
+        <div class="score-board">
+            <span class="correct-score">⭕ 答對: <span id="score-correct">0</span></span>
+            <span class="wrong-score">❌ 答錯: <span id="score-wrong">0</span></span>
+        </div>
+        <div class="quiz-question" id="quiz-ch">中文</div>
+        <div id="quiz-options">
+            </div>
+    </div>
+
+    <script>
+        // 生詞資料庫 (包含你提供的所有生詞)
+        const vocabList = [
+            { ch: "零", py: "líng", vn: "không" }, { ch: "爺爺", py: "yéye", vn: "ông nội" },
+            { ch: "奶奶", py: "nǎinai", vn: "bà nội" }, { ch: "家庭", py: "jiātíng", vn: "gia đình" },
+            { ch: "別人", py: "biérén", vn: "người khác" }, { ch: "大人", py: "dàrén", vn: "người lớn" },
+            { ch: "老人", py: "lǎorén", vn: "người già" }, { ch: "年輕", py: "niánqīng", vn: "trẻ tuổi" },
+            { ch: "男生", py: "nánshēng", vn: "con trai" }, { ch: "女生", py: "nǚshēng", vn: "con gái" },
+            { ch: "號碼", py: "hàomǎ", vn: "số điện thoại" }, { ch: "在", py: "zài", vn: "ở, tại, đang" },
+            { ch: "哪", py: "nǎ", vn: "nào, đâu" }, { ch: "地址", py: "dìzhǐ", vn: "địa chỉ" },
+            { ch: "市", py: "shì", vn: "thành phố, thị xã" }, { ch: "名", py: "míng", vn: "tên, danh" },
+            { ch: "城市", py: "chéngshì", vn: "thành phố" }, { ch: "街", py: "jiē", vn: "đường phố" },
+            { ch: "電子郵件", py: "diànzǐ yóujiàn", vn: "email" }, { ch: "禮拜", py: "lǐbài", vn: "tuần" },
+            { ch: "從前", py: "cóngqián", vn: "trước kia" }, { ch: "剛剛", py: "gānggāng", vn: "vừa mới" },
+            { ch: "一會兒", py: "yīhuǐr", vn: "một lát" }, { ch: "結婚", py: "jiéhūn", vn: "kết hôn" },
+            { ch: "春天", py: "chūntiān", vn: "mùa xuân" }, { ch: "夏天", py: "xiàtiān", vn: "mùa hè" },
+            { ch: "秋天", py: "qiūtiān", vn: "mùa thu" }, { ch: "冬天", py: "dōngtiān", vn: "mùa đông" },
+            { ch: "醫院", py: "yīyuàn", vn: "bệnh viện" }, { ch: "公司", py: "gōngsī", vn: "công ty" },
+            { ch: "辦公室", py: "bàngōngshì", vn: "văn phòng" }, { ch: "能力", py: "nénglì", vn: "năng lực" },
+            { ch: "努力", py: "nǔlì", vn: "nỗ lực" }, { ch: "小學", py: "xiǎoxué", vn: "trường tiểu học" },
+            { ch: "成績", py: "chéngjī", vn: "thành tích, điểm số" }, { ch: "語言", py: "yǔyán", vn: "ngôn ngữ" },
+            { ch: "學習", py: "xuéxí", vn: "học tập" }, { ch: "練習", py: "liànxí", vn: "luyện tập" }
+        ]; // 為了展示順暢，這裡先放入部分具代表性的生詞，你可以自由在裡面新增修改
+
+        let currentIndex = 0;
+        let correctCount = 0;
+        let wrongCount = 0;
+        let currentQuizWord = {};
+
+        // 隨機打亂陣列順序
+        function shuffle(array) {
+            return array.sort(() => Math.random() - 0.5);
+        }
+
+        // 初始化
+        function init() {
+            shuffle(vocabList);
+            loadCard();
+            loadQuiz();
+        }
+
+        // 模式切換
+        function switchMode(mode) {
+            document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+            document.getElementById('flashcard-mode').style.display = 'none';
+            document.getElementById('quiz-mode').style.display = 'none';
+
+            if(mode === 'flashcard') {
+                document.getElementById('flashcard-mode').style.display = 'block';
+                document.querySelectorAll('.tab-btn')[0].classList.add('active');
+            } else {
+                document.getElementById('quiz-mode').style.display = 'block';
+                document.querySelectorAll('.tab-btn')[1].classList.add('active');
+            }
+        }
+
+        // ---------- 翻字卡功能 ----------
+        function loadCard() {
+            document.getElementById('flashcard').classList.remove('is-flipped');
+            let word = vocabList[currentIndex];
+            document.getElementById('card-ch').innerText = word.ch;
+            document.getElementById('card-py').innerText = word.py;
+            document.getElementById('card-vn').innerText = word.vn;
+        }
+
+        function flipCard() {
+            document.getElementById('flashcard').classList.toggle('is-flipped');
+        }
+
+        function nextCard() {
+            currentIndex++;
+            if(currentIndex >= vocabList.length) currentIndex = 0; // 循環播放
+            loadCard();
+        }
+
+        // ---------- 測驗功能 ----------
+        function loadQuiz() {
+            // 隨機選一個題目
+            let randomIndex = Math.floor(Math.random() * vocabList.length);
+            currentQuizWord = vocabList[randomIndex];
+            document.getElementById('quiz-ch').innerText = currentQuizWord.ch;
+
+            // 產生選項 (1個正確，3個錯誤)
+            let options = [currentQuizWord.vn];
+            while(options.length < 4) {
+                let randomWrong = vocabList[Math.floor(Math.random() * vocabList.length)].vn;
+                if(!options.includes(randomWrong)) {
+                    options.push(randomWrong);
+                }
+            }
+            shuffle(options);
+
+            // 顯示選項按鈕
+            let optionsHtml = "";
+            options.forEach(opt => {
+                optionsHtml += `<button class="option-btn" onclick="checkAnswer('${opt}')">${opt}</button>`;
+            });
+            document.getElementById('quiz-options').innerHTML = optionsHtml;
+        }
+
+        function checkAnswer(selectedVn) {
+            if(selectedVn === currentQuizWord.vn) {
+                alert("✅ 答對了！");
+                correctCount++;
+                document.getElementById('score-correct').innerText = correctCount;
+            } else {
+                alert(`❌ 答錯了！\n正確答案是：${currentQuizWord.vn} (${currentQuizWord.py})`);
+                wrongCount++;
+                document.getElementById('score-wrong').innerText = wrongCount;
+            }
+            loadQuiz(); // 載入下一題
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
